@@ -105,12 +105,6 @@ function applyHome(d) {
   setText($("heroTitle"), d.title); // переносы строк показывает CSS (white-space: pre-line)
   setText($("heroText"), d.text);
   setText($("heroBtn"), d.button);
-  const src = imgSrc(d.image);
-  const hero = $("hero");
-  if (src) {
-    hero.style.setProperty("--hero-img", `url("${encodeURI(src)}")`);
-    hero.classList.add("has-photo");
-  }
 }
 
 function applyAbout(d) {
@@ -334,4 +328,103 @@ $("year").textContent = new Date().getFullYear();
   document.addEventListener("pointerup", () => release(false), { passive: true });
   document.addEventListener("pointercancel", () => release(true), { passive: true });
   window.addEventListener("blur", () => release(true));
+})();
+
+// ---------- Главный экран: взрыв растёт при прокрутке ----------
+// Меняем только transform и opacity (их рисует видеокарта), чтение размеров — один раз, не в каждом кадре.
+(function () {
+  const hero = $("hero");
+  const cam = $("blastCam"), fire = $("blastFire"), glow = $("blastGlow"), dim = $("blastDim");
+  const fade = $("blastFade"), copy = $("heroCopy"), hint = $("heroHint");
+  const header = document.querySelector(".header");
+  const sticky = hero.querySelector(".hero-sticky");
+
+  const clamp = (x, a = 0, b = 1) => Math.min(b, Math.max(a, x));
+  const sstep = (x, a, b) => { const t = clamp((x - a) / (b - a)); return t * t * (3 - 2 * t); };
+  const reduced = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+  let top = 0, run = 1, heroH = 1, lastW = 0;
+  let cur = 0, tar = 0, raf = 0, last = 0;
+  let overHero = null, copyHidden = null;
+
+  function measure() {
+    const r = hero.getBoundingClientRect();
+    top = r.top + window.scrollY;
+    heroH = hero.offsetHeight;
+    run = Math.max(1, heroH - sticky.offsetHeight);
+    lastW = window.innerWidth;
+  }
+  const target = () => clamp((window.scrollY - top) / run);
+
+  function render(p, force) {
+    // рост гриба: от «ничего» до полного размера
+    const t = clamp((p - 0.04) / 0.8);
+    const grow = 0.5 - 0.5 * Math.cos(Math.PI * t);
+    fire.style.transform = `scale(${(0.012 + 0.988 * grow).toFixed(4)})`;
+    fire.style.opacity = clamp(t * 7).toFixed(3);
+
+    // вспышка-свечение у основания: быстро разгорается, потом остаётся мягким ореолом
+    glow.style.transform = `translate(-50%,-50%) scale(${(0.06 + 1.14 * grow).toFixed(4)})`;
+    glow.style.opacity = (0.95 * sstep(t, 0, 0.28) * (1 - 0.55 * sstep(t, 0.4, 1))).toFixed(3);
+
+    // пляж и море «загораются» вместе со взрывом
+    dim.style.opacity = (0.84 * (1 - sstep(p, 0.02, 0.72))).toFixed(3);
+
+    // камера медленно отъезжает — ощущение масштаба
+    cam.style.transform = `scale(${(1.1 - 0.1 * sstep(p, 0, 0.88)).toFixed(4)})`;
+
+    // заголовок и подсказка растворяются, когда взрыв набирает силу
+    const co = 1 - sstep(p, 0.05, 0.24);
+    copy.style.opacity = co.toFixed(3);
+    copy.style.transform = `translate3d(0,${(-40 * sstep(p, 0, 0.3)).toFixed(1)}px,0)`;
+    hint.style.opacity = (1 - sstep(p, 0, 0.06)).toFixed(3);
+    const hide = co < 0.01;
+    if (hide !== copyHidden) { copyHidden = hide; copy.style.visibility = hide ? "hidden" : "visible"; hint.style.visibility = hide ? "hidden" : "visible"; }
+
+    // в конце низ картинки плавно переходит в цвет страницы → раздел «О нас»
+    fade.style.opacity = sstep(p, 0.8, 1).toFixed(3);
+
+    // шапка: прозрачная поверх картинки, обычная — после неё
+    const over = (top + heroH - window.scrollY) > 150;
+    if (over !== overHero) { overHero = over; header.classList.toggle("over-hero", over); }
+  }
+
+  function frame(now) {
+    raf = 0;
+    const dt = Math.min(0.05, (now - last) / 1000 || 0.016);
+    last = now;
+    const k = 1 - Math.exp(-dt / 0.07);           // лёгкое сглаживание: движение «шёлковое», без рывков
+    cur += (tar - cur) * k;
+    if (Math.abs(tar - cur) < 0.0004) cur = tar;
+    render(cur);
+    if (cur !== tar) raf = requestAnimationFrame(frame);
+  }
+  function onScroll() {
+    tar = target();
+    if (!raf) { last = performance.now(); raf = requestAnimationFrame(frame); }
+  }
+
+  if (reduced) {
+    // «уменьшить движение»: показываем готовый кадр без прокрутки-анимации
+    hero.classList.add("is-static");
+    measure();
+    render(0.86);
+    copy.style.opacity = 1; copy.style.visibility = "visible"; copy.style.transform = "none";
+    hint.style.visibility = "hidden"; fade.style.opacity = 0;
+    window.addEventListener("scroll", () => {
+      const over = (top + heroH - window.scrollY) > 150;
+      if (over !== overHero) { overHero = over; header.classList.toggle("over-hero", over); }
+    }, { passive: true });
+    header.classList.add("over-hero"); overHero = true;
+    return;
+  }
+
+  measure();
+  cur = tar = target();
+  render(cur);
+  window.addEventListener("scroll", onScroll, { passive: true });
+  window.addEventListener("resize", () => {
+    if (window.innerWidth !== lastW) { measure(); tar = target(); cur = tar; render(cur); } // панель браузера на телефоне ширину не меняет
+  });
+  window.addEventListener("load", () => { measure(); onScroll(); });
 })();

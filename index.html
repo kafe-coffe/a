@@ -5,7 +5,9 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Зерно — кофейня для практики</title>
   <meta name="description" content="Учебный сайт вымышленной кофейни «Зерно». Меню, о нас, контакты.">
-  <script>document.documentElement.classList.add("pending");</script>
+  <script>document.documentElement.classList.add("pending", "js");</script>
+  <link rel="preload" as="image" href="assets/blast-plate.webp" fetchpriority="high">
+  <link rel="preload" as="image" href="assets/blast-fire.webp">
   <link rel="stylesheet" href="style.css">
 </head>
 <body>
@@ -24,9 +26,23 @@
 
   <main id="top">
     <section class="hero" id="hero">
-      <h1 id="heroTitle">Кофе, который<br>хочется выпить дважды</h1>
-      <p id="heroText">Свежая обжарка, домашняя выпечка и тихий уголок в центре города.</p>
-      <a href="#menu" class="btn" id="heroBtn">Смотреть меню</a>
+      <div class="hero-sticky">
+        <div class="blast-stage">
+          <div class="blast-cam" id="blastCam">
+            <img class="blast-plate" src="assets/blast-plate.webp" alt="" decoding="async" fetchpriority="high" draggable="false">
+            <div class="blast-dim" id="blastDim"></div>
+            <div class="blast-glow" id="blastGlow"></div>
+            <img class="blast-fire" id="blastFire" src="assets/blast-fire.webp" alt="" decoding="async" draggable="false">
+          </div>
+        </div>
+        <div class="blast-fade" id="blastFade"></div>
+        <div class="hero-copy" id="heroCopy">
+          <h1 id="heroTitle">Кофе, который<br>хочется выпить дважды</h1>
+          <p id="heroText">Свежая обжарка, домашняя выпечка и тихий уголок в центре города.</p>
+          <a href="#menu" class="btn" id="heroBtn">Смотреть меню</a>
+        </div>
+        <div class="hero-hint" id="heroHint" aria-hidden="true"></div>
+      </div>
     </section>
 
     <section id="about" class="section">
