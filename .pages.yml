@@ -20,9 +20,6 @@ content:
       - name: button
         label: Текст кнопки
         type: string
-      - name: image
-        label: Фото на фоне (необязательно)
-        type: image
 
   - name: about
     label: О нас
