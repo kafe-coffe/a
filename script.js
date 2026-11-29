@@ -167,6 +167,7 @@ function applyCakes(d) {
   setText($("cakesTitle"), d.title);
 
   const img = $("cakeImg"), ph = $("cakePh"), tabs = $("cakeTabs");
+  let token = 0;
   tabs.replaceChildren();
 
   function show(i) {
@@ -176,17 +177,19 @@ function applyCakes(d) {
       b.setAttribute("aria-selected", k === i ? "true" : "false");
     });
     const src = imgSrc(item.image);
+    const mine = ++token;
     if (!src) { img.hidden = true; ph.hidden = false; return; }
     ph.hidden = true;
     img.classList.add("fade");
-    const next = new Image();
-    next.onload = next.onerror = () => {
+    const loaded = new Promise(res => { const n = new Image(); n.onload = n.onerror = res; n.src = src; });
+    const faded = new Promise(res => setTimeout(res, 170));
+    Promise.all([loaded, faded]).then(() => {
+      if (mine !== token) return; // пока грузилось, нажали другую кнопку
       img.src = src;
       img.alt = item.label || "";
       img.hidden = false;
-      requestAnimationFrame(() => img.classList.remove("fade"));
-    };
-    next.src = src;
+      requestAnimationFrame(() => requestAnimationFrame(() => img.classList.remove("fade")));
+    });
   }
 
   d.items.forEach((item, i) => {
@@ -232,8 +235,21 @@ setTimeout(reveal, 2500);
 
 // Мобильное меню
 const nav = $("nav");
-$("burger").addEventListener("click", () => nav.classList.toggle("open"));
-nav.addEventListener("click", e => { if (e.target.tagName === "A") nav.classList.remove("open"); });
+const burger = $("burger");
+function setNav(open) {
+  nav.classList.toggle("open", open);
+  burger.textContent = open ? "✕" : "☰";
+  burger.setAttribute("aria-expanded", open ? "true" : "false");
+  spin(burger);
+}
+function spin(el) {
+  el.classList.remove("spin");
+  void el.offsetWidth; // перезапуск анимации
+  el.classList.add("spin");
+  el.addEventListener("animationend", () => el.classList.remove("spin"), { once: true });
+}
+burger.addEventListener("click", () => setNav(!nav.classList.contains("open")));
+nav.addEventListener("click", e => { if (e.target.closest("a")) setNav(false); });
 
 // Тёмная тема (запоминаем выбор)
 const themeBtn = $("theme");
@@ -247,6 +263,7 @@ applyTheme(saved === "1");
 themeBtn.addEventListener("click", () => {
   const dark = !document.body.classList.contains("dark");
   applyTheme(dark);
+  spin(themeBtn);
   try { localStorage.setItem("dark", dark ? "1" : "0"); } catch (e) {}
 });
 
@@ -272,3 +289,49 @@ form.addEventListener("submit", e => {
 
 // Год в футере
 $("year").textContent = new Date().getFullYear();
+
+// ---------- Анимация нажатия кнопок ----------
+// Класс is-pressed держится минимум 120 мс, чтобы даже быстрый тап
+// успевал показать «проваливание» кнопки, а потом пружинку.
+(function () {
+  const SEL = ".btn, .chip, .theme, .burger, .logo, .nav a";
+  const MIN_MS = 120;
+  let current = null, startedAt = 0, delayTimer = null;
+
+  function press(el) {
+    current = el;
+    startedAt = performance.now();
+    el.classList.add("is-pressed");
+  }
+  function release(cancelled) {
+    if (delayTimer) { // палец ещё «решал», тап это или прокрутка
+      clearTimeout(delayTimer);
+      delayTimer = null;
+      if (cancelled || !current) { current = null; return; }
+      press(current);
+    }
+    if (!current) return;
+    const el = current;
+    current = null;
+    const wait = cancelled ? 0 : Math.max(0, MIN_MS - (performance.now() - startedAt));
+    setTimeout(() => el.classList.remove("is-pressed"), wait);
+  }
+
+  document.addEventListener("pointerdown", e => {
+    if (e.pointerType === "mouse" && e.button !== 0) return;
+    const el = e.target.closest(SEL);
+    if (!el) return;
+    release(true);
+    current = el;
+    if (e.pointerType === "touch") {
+      // небольшая задержка: при прокрутке страницы кнопки не «дёргаются»
+      delayTimer = setTimeout(() => { delayTimer = null; press(el); }, 45);
+    } else {
+      press(el);
+    }
+  }, { passive: true });
+
+  document.addEventListener("pointerup", () => release(false), { passive: true });
+  document.addEventListener("pointercancel", () => release(true), { passive: true });
+  window.addEventListener("blur", () => release(true));
+})();
