@@ -258,3 +258,6 @@ html.pending body { opacity: 0; }
     -webkit-backdrop-filter: blur(14px); backdrop-filter: blur(14px);
   }
 }
+
+/* запасной вариант: вертикальное видео на широком экране показываем целиком по центру */
+.hero-video.is-contain { object-fit: contain; }
