@@ -331,13 +331,26 @@ $("year").textContent = new Date().getFullYear();
 })();
 
 // ---------- Главный экран: видео ----------
+// Видео беззвучное и играет всегда (в том числе на компьютерах с выключенной анимацией Windows), без кнопки паузы.
 (function () {
   const hero = $("hero");
   const video = $("heroVideo");
   const header = document.querySelector(".header");
-  const reduced = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
-  // Для телефона — вертикальный ролик, для широких экранов — версия 16:9 (на всякий случай выбираем при каждом повороте)
+  // Запуск. Если браузер не разрешил запуск сам — повторим при первом действии человека (касание, клавиша, прокрутка)
+  let waitingForUser = false;
+  function tryPlay() {
+    const p = video.play();
+    if (p && p.catch) p.catch(err => {
+      if (err && err.name === "NotAllowedError" && !waitingForUser) {
+        waitingForUser = true;
+        const go = () => { waitingForUser = false; ["pointerdown", "keydown", "touchstart", "wheel"].forEach(t => window.removeEventListener(t, go)); tryPlay(); };
+        ["pointerdown", "keydown", "touchstart", "wheel"].forEach(t => window.addEventListener(t, go, { passive: true }));
+      }
+    });
+  }
+
+  // Для телефона — вертикальный ролик, для широких экранов — версия 16:9 (выбираем и при повороте экрана)
   let mode = null;
   function pick() {
     const wide = window.innerWidth / window.innerHeight > 1.05;
@@ -345,8 +358,8 @@ $("year").textContent = new Date().getFullYear();
     if (next === mode) return;
     const keepTime = mode ? video.currentTime : 0;
     mode = next;
+    video.classList.remove("is-contain");
     video.poster = `assets/poster-${next}.jpg`;
-    if (reduced) return;               // «уменьшить движение»: остаётся статичный кадр
     video.src = `assets/hero-${next}.mp4`;
     video.addEventListener("loadedmetadata", () => {
       if (keepTime && keepTime < video.duration) video.currentTime = keepTime;
@@ -354,18 +367,24 @@ $("year").textContent = new Date().getFullYear();
     }, { once: true });
     video.load();
   }
-  function tryPlay() { const p = video.play(); if (p && p.catch) p.catch(() => {}); }
 
-  // Пауза, когда экран с видео не виден (экономит батарею и процессор)
-  if ("IntersectionObserver" in window && !reduced) {
+  // Запасной вариант: если широкая версия не загрузилась (нет файла, старый браузер), включаем вертикальную
+  let fellBack = false;
+  video.addEventListener("error", () => {
+    if (mode !== "land" || fellBack) return;
+    fellBack = true;
+    video.classList.add("is-contain");
+    video.src = "assets/hero-port.mp4";
+    video.addEventListener("loadedmetadata", tryPlay, { once: true });
+    video.load();
+  });
+
+  // Пауза, когда экран с видео не виден (экономит батарею и процессор), и запуск при возвращении
+  if ("IntersectionObserver" in window) {
     new IntersectionObserver(entries => {
       entries.forEach(e => { if (!mode) return; e.isIntersecting ? tryPlay() : video.pause(); });
     }, { threshold: 0.05 }).observe(hero);
   }
-  // Если телефон не дал запустить само (экономия энергии) — запускаем при первом касании
-  const kick = () => { if (video.paused && !reduced) tryPlay(); };
-  window.addEventListener("touchstart", kick, { once: true, passive: true });
-  window.addEventListener("click", kick, { once: true });
 
   pick();
   window.addEventListener("resize", pick);
